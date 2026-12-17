@@ -18,6 +18,7 @@ import kroppeb.stareval.resolver.ExpressionResolver;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.uniform.LocationalUniformHolder;
 import net.coderbot.iris.gl.uniform.UniformHolder;
+import net.coderbot.iris.LogOnce;
 import net.coderbot.iris.parsing.IrisFunctions;
 import net.coderbot.iris.parsing.IrisOptions;
 import net.coderbot.iris.parsing.VectorType;
@@ -67,9 +68,8 @@ public class CustomUniforms implements FunctionContext {
 				}
 				//Iris.logger.info("Was able to resolve uniform " + variable.name + " = " + variable.expression);
 			} catch (Exception e) {
-				Iris.logger
-					.warn("Failed to resolve uniform " + variable.name + ", reason: " + e
-						.getMessage() + " ( = " + variable.expression + ")", e);
+				LogOnce.warn("Failed to resolve uniform " + variable.name + ", reason: " + e.getMessage()
+					+ " ( = " + variable.expression + ")", e);
 			}
 		}
 
@@ -158,7 +158,7 @@ public class CustomUniforms implements FunctionContext {
 			}
 
 			if (!brokenUniforms.isEmpty()) {
-				Iris.logger.warn(
+				LogOnce.info(
 					"The following uniforms won't work, either because they are broken, or reference a broken uniform: \n" +
 						brokenUniforms.stream().map(CachedUniform::getName).collect(Collectors.joining(", ")));
 			}

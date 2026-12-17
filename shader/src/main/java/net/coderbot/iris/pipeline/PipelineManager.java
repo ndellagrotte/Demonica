@@ -6,6 +6,8 @@ import com.gtnewhorizons.angelica.glsm.hooks.GLSMHooks;
 import lombok.Getter;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.framebuffer.MinecraftFramebufferHelper;
+import net.coderbot.iris.gl.shader.ShaderLoadStats;
+import net.coderbot.iris.gui.ShaderLoadingScreen;
 import net.coderbot.iris.uniforms.SystemTimeUniforms;
 import com.demonica.celeritas.api.shader.ShaderProvider;
 import com.demonica.celeritas.api.shader.ShaderProviderHolder;
@@ -69,7 +71,16 @@ public class PipelineManager {
 
 			Iris.logger.info("Creating pipeline for dimension '{}'", currentDimension);
 			GlFlight.beginPipelineCreate(currentDimension);
-			pipeline = pipelineFactory.apply(currentDimension);
+			ShaderLoadStats.reset();
+			if (Iris.getCurrentPack().isPresent()) {
+				ShaderLoadingScreen.begin(Iris.getCurrentPackName());
+			}
+			try {
+				pipeline = pipelineFactory.apply(currentDimension);
+			} finally {
+				ShaderLoadingScreen.end();
+				Iris.ShaderTransformExecutor.releasePrewarmedCache();
+			}
 			MinecraftFramebufferHelper.restoreMainFramebuffer(true);
 			pipelinesPerDimension.put(currentDimension, pipeline);
 			GlFlight.endPipelineCreate(currentDimension);

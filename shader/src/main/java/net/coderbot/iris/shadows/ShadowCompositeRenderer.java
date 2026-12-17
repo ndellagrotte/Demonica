@@ -22,6 +22,7 @@ import net.coderbot.iris.gl.texture.TextureAccess;
 import net.coderbot.iris.pipeline.PatchedShaderPrinter;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
 import net.coderbot.iris.pipeline.transform.PatchShaderType;
+import net.coderbot.iris.pipeline.transform.TransformLabel;
 import net.coderbot.iris.pipeline.transform.TransformPatcher;
 import net.coderbot.iris.postprocess.FullScreenQuadRenderer;
 import net.coderbot.iris.rendertarget.RenderTarget;
@@ -260,14 +261,14 @@ public class ShadowCompositeRenderer {
     private Program createProgram(ProgramSource source, ImmutableSet<Integer> flipped, ImmutableSet<Integer> flippedAtLeastOnceSnapshot,
             ShadowRenderTargets targets) {
         // TODO: Properly handle empty shaders
-        Map<PatchShaderType, String> transformed = TransformPatcher.patchComposite(
+        Map<PatchShaderType, String> transformed = TransformLabel.with(source.getName(), () -> TransformPatcher.patchComposite(
                 source.getVertexSource().orElseThrow(NullPointerException::new),
                 source.getGeometrySource().orElse(null),
                 source.getTessControlSource().orElse(null),
                 source.getTessEvalSource().orElse(null),
                 source.getFragmentSource().orElseThrow(NullPointerException::new),
                 TextureStage.SHADOWCOMP,
-                pipeline.getTextureMap());
+                pipeline.getTextureMap()));
         String vertex = transformed.get(PatchShaderType.VERTEX);
         String geometry = transformed.get(PatchShaderType.GEOMETRY);
         String tessControl = transformed.get(PatchShaderType.TESS_CONTROL);

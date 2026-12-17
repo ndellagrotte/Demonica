@@ -162,9 +162,18 @@ public class ShaderTransformer {
         result.put(PatchShaderType.COMPUTE, formattedShader);
 
         watch.stop();
-        Iris.logger.info("[Load #{}] Transformed compute shader for {} in {}", Iris.getShaderPackLoadId(), patchType.name(), watch);
+        Iris.logger.info("[Load #{}] Transformed compute {} ({}{}) in {}", Iris.getShaderPackLoadId(), TransformLabel.current(), patchType.name(),
+            variant(parameters), watch);
         logTiming(patchType, watch, timing);
         return result;
+    }
+
+    /** What tells apart two transforms of one program. */
+    private static String variant(Parameters parameters) {
+        if (parameters instanceof AttributeParameters attributes) {
+            return ", texture=" + attributes.inputs.texture + " lightmap=" + attributes.inputs.lightmap + " color=" + attributes.inputs.color;
+        }
+        return parameters.getTextureStage() != null ? ", " + parameters.getTextureStage() : "";
     }
 
     private static <P extends Parameters> Map<PatchShaderType, String> transformInternal(EnumMap<PatchShaderType, String> inputs, Patch patchType, P parameters) {
@@ -265,7 +274,8 @@ public class ShaderTransformer {
             result.put(shaderType, formattedShader);
         }
         watch.stop();
-        Iris.logger.info("[Load #{}] Transformed shader for {} in {}", Iris.getShaderPackLoadId(), patchType.name(), watch);
+        Iris.logger.info("[Load #{}] Transformed {} ({}{}) in {}", Iris.getShaderPackLoadId(), TransformLabel.current(), patchType.name(),
+            variant(parameters), watch);
         logTiming(patchType, watch, timing);
         return result;
     }
