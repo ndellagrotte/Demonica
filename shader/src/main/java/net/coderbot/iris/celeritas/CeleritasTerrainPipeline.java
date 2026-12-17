@@ -11,6 +11,7 @@ import net.coderbot.iris.gl.blending.AlphaTestOverride;
 import net.coderbot.iris.gl.blending.BlendModeOverride;
 import net.coderbot.iris.gl.blending.BufferBlendOverride;
 import net.coderbot.iris.gl.framebuffer.GlFramebuffer;
+import net.coderbot.iris.gl.shader.ShaderLoadStats;
 import net.coderbot.iris.shaderpack.loading.ProgramId;
 import net.coderbot.iris.gl.program.ProgramImages;
 import net.coderbot.iris.gl.program.ProgramSamplers;
@@ -219,7 +220,7 @@ public class CeleritasTerrainPipeline {
         }
         final String sourceName = source.get().getName();
         try {
-            final Map<PatchShaderType, String> result = future.join();
+            final Map<PatchShaderType, String> result = ShaderLoadStats.join(future);
             final String vertexSource = result.get(PatchShaderType.VERTEX);
             transformedVertexSources.add(vertexSource == null ? "" : vertexSource);
             for (PassInfo target : targets) {

@@ -13,6 +13,7 @@ import net.coderbot.iris.debug.IrisGlDebug;
 import net.coderbot.iris.gl.blending.BlendModeOverride;
 import net.coderbot.iris.gl.blending.BufferBlendOverride;
 import net.coderbot.iris.gl.framebuffer.GlFramebuffer;
+import net.coderbot.iris.gl.shader.ShaderLoadStats;
 import net.coderbot.iris.gl.framebuffer.MinecraftFramebufferHelper;
 import net.coderbot.iris.gl.framebuffer.ViewportData;
 import net.coderbot.iris.gl.image.GlImage;
@@ -28,6 +29,7 @@ import net.coderbot.iris.gl.texture.TextureAccess;
 import net.coderbot.iris.pipeline.PatchedShaderPrinter;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
 import net.coderbot.iris.pipeline.transform.PatchShaderType;
+import net.coderbot.iris.pipeline.transform.TransformLabel;
 import net.coderbot.iris.pipeline.transform.TransformPatcher;
 import net.coderbot.iris.rendertarget.RenderTarget;
 import net.coderbot.iris.rendertarget.RenderTargets;
@@ -189,7 +191,7 @@ public class CompositeRenderer {
 			final CompletableFuture<Map<PatchShaderType, String>> future = transformFutures.get(index);
 			if (future != null) {
 				try {
-					final Map<PatchShaderType, String> result = future.join();
+					final Map<PatchShaderType, String> result = ShaderLoadStats.join(future);
 					if (result != null) {
 						return result;
 					}
@@ -200,7 +202,7 @@ public class CompositeRenderer {
 		}
 
 		// Fallback: transform synchronously
-		return TransformPatcher.patchComposite(source.getVertexSource().orElseThrow(NullPointerException::new), source.getGeometrySource().orElse(null), source.getTessControlSource().orElse(null), source.getTessEvalSource().orElse(null), source.getFragmentSource().orElseThrow(NullPointerException::new), this.textureStage, pipeline != null ? pipeline.getTextureMap() : null);
+		return TransformLabel.with(source.getName(), () -> TransformPatcher.patchComposite(source.getVertexSource().orElseThrow(NullPointerException::new), source.getGeometrySource().orElse(null), source.getTessControlSource().orElse(null), source.getTessEvalSource().orElse(null), source.getFragmentSource().orElseThrow(NullPointerException::new), this.textureStage, pipeline != null ? pipeline.getTextureMap() : null));
 	}
 
     public void recalculateSizes() {

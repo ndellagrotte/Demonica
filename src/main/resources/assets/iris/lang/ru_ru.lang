@@ -61,3 +61,4 @@ pack.iris.configure.title=Настроить
 label.iris.true=Вкл
 label.iris.false=Выкл
 pack.iris.list.label=+ Перетащите файлы шейдерпаков в окно, чтобы добавить их
+iris.shaders.loading=Загрузка шейдеров: %s

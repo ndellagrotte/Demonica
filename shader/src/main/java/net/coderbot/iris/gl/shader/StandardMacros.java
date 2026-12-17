@@ -404,6 +404,8 @@ public class StandardMacros {
 		defines.put("BIOME_BASALT_DELTAS", "-1004");
 		defines.put("BIOME_LUSH_CAVES", "-1005");
 		defines.put("BIOME_PALE_GARDEN", "-1006");
+		defines.put("BIOME_SULFUR_CAVES", "-1007");
+		defines.put("BIOME_ICE_CAVES", "-1008");
 
 		return defines;
 	}

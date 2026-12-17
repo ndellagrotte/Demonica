@@ -61,3 +61,4 @@ pack.iris.configure.title=配置
 label.iris.true=开启
 label.iris.false=关闭
 pack.iris.list.label=+ 拖放光影包文件到窗口即可添加
+iris.shaders.loading=正在加载光影：%s

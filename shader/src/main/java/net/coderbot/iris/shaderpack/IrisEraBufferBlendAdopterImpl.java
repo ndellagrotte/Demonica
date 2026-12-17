@@ -1,6 +1,7 @@
 package net.coderbot.iris.shaderpack;
 
 import net.coderbot.iris.Iris;
+import net.coderbot.iris.LogOnce;
 import net.coderbot.iris.gl.blending.BufferBlendInformation;
 import net.coderbot.iris.gl.blending.BufferBlendingSupport;
 import net.coderbot.iris.shaderpack.option.ShaderPackOptions;
@@ -70,11 +71,10 @@ final class IrisEraBufferBlendAdopterImpl implements IrisEraBufferBlendAdopter {
 		}
 
 		if (!adopted.isEmpty()) {
-			Iris.logger.info("Adopted {} per-buffer blend directive(s) that shaders.properties only enables for newer Minecraft versions"
-					+ " (evaluated as MC_VERSION {}, environment MC_VERSION {}): {}",
-				adopted.size(), IRIS_ERA_MC_VERSION,
-				environmentMcVersion.isPresent() ? Integer.toString(environmentMcVersion.getAsInt()) : "undefined",
-				adopted.stream().map(directive -> describe(directive.key(), directive.value())).collect(Collectors.joining(", ")));
+			LogOnce.info("Adopted " + adopted.size() + " per-buffer blend directive(s) that shaders.properties only enables for newer Minecraft versions"
+					+ " (evaluated as MC_VERSION " + IRIS_ERA_MC_VERSION + ", environment MC_VERSION "
+					+ (environmentMcVersion.isPresent() ? Integer.toString(environmentMcVersion.getAsInt()) : "undefined") + "): "
+					+ adopted.stream().map(directive -> describe(directive.key(), directive.value())).collect(Collectors.joining(", ")));
 		}
 
 		return adopted;

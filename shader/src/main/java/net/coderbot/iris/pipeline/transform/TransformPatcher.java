@@ -279,16 +279,16 @@ public class TransformPatcher {
     public static Map<PatchShaderType, String> patchDHTerrain(
         String name, String vertex, String tessControl, String tessEval, String geometry, String fragment,
         Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
-        return transform(vertex, geometry, tessControl, tessEval, fragment,
-            new DHParameters(Patch.DH_TERRAIN, textureMap));
+        return TransformLabel.with(name, () -> transform(vertex, geometry, tessControl, tessEval, fragment,
+            new DHParameters(Patch.DH_TERRAIN, textureMap)));
     }
 
 
     public static Map<PatchShaderType, String> patchDHGeneric(
         String name, String vertex, String tessControl, String tessEval, String geometry, String fragment,
         Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
-        return transform(vertex, geometry, tessControl, tessEval, fragment,
-            new DHParameters(Patch.DH_GENERIC, textureMap));
+        return TransformLabel.with(name, () -> transform(vertex, geometry, tessControl, tessEval, fragment,
+            new DHParameters(Patch.DH_GENERIC, textureMap)));
 
     }
 
@@ -297,7 +297,8 @@ public class TransformPatcher {
     }
 
     public static String patchCompute(String name, String compute, TextureStage stage, Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
-        Map<PatchShaderType, String> result = transformCompute(compute, new ComputeParameters(Patch.COMPUTE, stage, textureMap));
+        Map<PatchShaderType, String> result = TransformLabel.with(name,
+            () -> transformCompute(compute, new ComputeParameters(Patch.COMPUTE, stage, textureMap)));
         return result != null ? result.get(PatchShaderType.COMPUTE) : null;
     }
 

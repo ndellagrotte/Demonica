@@ -12,6 +12,7 @@ import com.gtnewhorizons.angelica.rendering.RenderingState;
 import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.coderbot.iris.Iris;
+import net.coderbot.iris.gl.shader.ShaderLoadStats;
 import net.coderbot.iris.block_rendering.BlockMaterialMapping;
 import net.coderbot.iris.block_rendering.BlockRenderingSettings;
 import net.coderbot.iris.celeritas.CeleritasTerrainPipeline;
@@ -49,6 +50,7 @@ import net.coderbot.iris.gl.texture.TextureType;
 import net.coderbot.iris.helpers.Tri;
 import net.coderbot.iris.layer.GbufferPrograms;
 import net.coderbot.iris.pipeline.transform.PatchShaderType;
+import net.coderbot.iris.pipeline.transform.TransformLabel;
 import net.coderbot.iris.pipeline.transform.TransformPatcher;
 import net.coderbot.iris.postprocess.BufferFlipper;
 import net.coderbot.iris.postprocess.CenterDepthSampler;
@@ -416,7 +418,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 		this.attributeTransforms = new HashMap<>();
 		for (Map.Entry<Pair<String, InputAvailability>, CompletableFuture<Map<PatchShaderType, String>>> entry : attributeTransformFutures.entrySet()) {
 			try {
-				this.attributeTransforms.put(entry.getKey(), entry.getValue().join());
+				this.attributeTransforms.put(entry.getKey(), ShaderLoadStats.join(entry.getValue()));
 			} catch (Exception e) {
 				Iris.logger.error("Failed to transform shader: {}", entry.getKey().getLeft(), e);
 				throw new RuntimeException("Shader transformation failed for " + entry.getKey().getLeft(), e);
@@ -1042,13 +1044,13 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 		if (transformed == null) {
 			// Fallback to synchronous transform if not pre-computed
-			transformed = TransformPatcher.patchAttributes(
+			transformed = TransformLabel.with(source.getName(), () -> TransformPatcher.patchAttributes(
 				source.getVertexSource().orElseThrow(NullPointerException::new),
 				source.getGeometrySource().orElse(null),
 				source.getTessControlSource().orElse(null),
 				source.getTessEvalSource().orElse(null),
 				source.getFragmentSource().orElseThrow(NullPointerException::new),
-				transformAvailability);
+				transformAvailability));
 		}
 
 		String vertex = transformed.get(PatchShaderType.VERTEX);
@@ -2114,18 +2116,19 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 	private static final InputAvailability INPUT_TEXTURE = new InputAvailability(true, false);
 	private static final InputAvailability INPUT_TEXTURE_LIGHTMAP = new InputAvailability(true, true);
 	private static final InputAvailability INPUT_TEXTURE_NO_COLOR = new InputAvailability(true, false, false);
-	private static final InputAvailability[] INPUT_AVAILABILITIES = { INPUT_NONE, INPUT_TEXTURE, INPUT_TEXTURE_LIGHTMAP, INPUT_TEXTURE_NO_COLOR };
+	private static final InputAvailability INPUT_LIGHTMAP = new InputAvailability(false, true);
+	private static final InputAvailability[] INPUT_AVAILABILITIES = { INPUT_NONE, INPUT_TEXTURE, INPUT_TEXTURE_LIGHTMAP, INPUT_TEXTURE_NO_COLOR, INPUT_LIGHTMAP };
 
 	private static CompletableFuture<Map<PatchShaderType, String>> submitCompositeTransform(ProgramSource source, TextureStage stage,
 		Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
-		return Iris.ShaderTransformExecutor.submitTracked(() -> TransformPatcher.patchComposite(
+		return Iris.ShaderTransformExecutor.submitTracked(() -> TransformLabel.with(source.getName(), () -> TransformPatcher.patchComposite(
 			source.getVertexSource().orElse(null),
 			source.getGeometrySource().orElse(null),
 			source.getTessControlSource().orElse(null),
 			source.getTessEvalSource().orElse(null),
 			source.getFragmentSource().orElse(null),
 			stage,
-			textureMap));
+			textureMap)));
 	}
 
 	private static Map<Integer, CompletableFuture<Map<PatchShaderType, String>>> submitCompositeTransforms(ProgramSource[] sources,
@@ -2154,7 +2157,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 				processedSourceNames.add(source.getName());
 				for (InputAvailability avail : INPUT_AVAILABILITIES) {
 					Pair<String, InputAvailability> key = Pair.of(source.getName(), avail);
-					futures.put(key, Iris.ShaderTransformExecutor.submitTracked(() -> TransformPatcher.patchAttributes(source.getVertexSource().orElse(null), source.getGeometrySource().orElse(null), source.getTessControlSource().orElse(null), source.getTessEvalSource().orElse(null), source.getFragmentSource().orElse(null), avail)));
+					futures.put(key, Iris.ShaderTransformExecutor.submitTracked(() -> TransformLabel.with(source.getName(), () -> TransformPatcher.patchAttributes(source.getVertexSource().orElse(null), source.getGeometrySource().orElse(null), source.getTessControlSource().orElse(null), source.getTessEvalSource().orElse(null), source.getFragmentSource().orElse(null), avail))));
 				}
 			}
 		}
@@ -2162,7 +2165,28 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 	}
 
 	private static CompletableFuture<Map<PatchShaderType, String>> submitCeleritasTerrainTransform(ProgramSource source) {
-		return Iris.ShaderTransformExecutor.submitTracked(() -> TransformPatcher.patchCeleritasTerrain(source.getVertexSource().orElse(null), source.getGeometrySource().orElse(null), source.getFragmentSource().orElse(null)));
+		return Iris.ShaderTransformExecutor.submitTracked(() -> TransformLabel.with(source.getName(), () -> TransformPatcher.patchCeleritasTerrain(source.getVertexSource().orElse(null), source.getGeometrySource().orElse(null), source.getFragmentSource().orElse(null))));
+	}
+
+	/**
+	 * Demonica: runs the constructor's GLSL transforms in the background to fill {@link TransformPatcher}'s cache,
+	 * without touching GL. The cache is keyed by sources and parameters, so a result that no longer matches the pack,
+	 * its options or the dimension is never used. Returns one future per transform.
+	 */
+	public static List<CompletableFuture<?>> prewarmTransforms(ProgramSet programs) {
+		final Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap = programs.getPackDirectives().getTextureMap();
+		final ProgramFallbackResolver resolver = new ProgramFallbackResolver(programs);
+		final List<CompletableFuture<?>> futures = new ArrayList<>(submitAttributeTransforms(resolver).values());
+		futures.addAll(submitCompositeTransforms(programs.getBegin(), TextureStage.BEGIN, textureMap).values());
+		futures.addAll(submitCompositeTransforms(programs.getPrepare(), TextureStage.PREPARE, textureMap).values());
+		futures.addAll(submitCompositeTransforms(programs.getDeferred(), TextureStage.DEFERRED, textureMap).values());
+		futures.addAll(submitCompositeTransforms(programs.getComposite(), TextureStage.COMPOSITE_AND_FINAL, textureMap).values());
+		futures.addAll(submitCompositeTransforms(programs.getShadowComposite(), TextureStage.SHADOWCOMP, textureMap).values());
+		programs.getCompositeFinal().filter(ProgramSource::isValid).ifPresent(source ->
+			futures.add(submitCompositeTransform(source, TextureStage.COMPOSITE_AND_FINAL, textureMap)));
+		futures.addAll(CeleritasTerrainPipeline.submitTransforms(CeleritasTerrainPipeline.resolveSources(resolver),
+			DeferredWorldRenderingPipeline::submitCeleritasTerrainTransform).values());
+		return futures;
 	}
 
 	private static void logBlockMappingSummary() {

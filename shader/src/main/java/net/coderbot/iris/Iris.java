@@ -14,6 +14,7 @@ import net.coderbot.iris.config.IrisConfig;
 import net.coderbot.iris.celeritas.IrisCeleritasShaderProvider;
 import net.coderbot.iris.client.IrisDebugScreenHandler;
 import net.coderbot.iris.gbuffer_overrides.matching.InputAvailability;
+import net.coderbot.iris.gl.shader.ShaderLoadStats;
 import net.coderbot.iris.gl.shader.ShaderCompileException;
 import net.coderbot.iris.gl.shader.StandardMacros;
 import net.coderbot.iris.gui.screen.FeatureMissingErrorScreen;
@@ -22,6 +23,7 @@ import net.coderbot.iris.pipeline.DeferredWorldRenderingPipeline;
 import net.coderbot.iris.pipeline.FixedFunctionWorldRenderingPipeline;
 import net.coderbot.iris.pipeline.PipelineManager;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
+import net.coderbot.iris.pipeline.transform.TransformLabel;
 import net.coderbot.iris.pipeline.transform.TransformPatcher;
 import net.coderbot.iris.pipeline.transform.VersionNegotiation;
 import net.coderbot.iris.shaderpack.DimensionId;
@@ -63,6 +65,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -161,6 +164,7 @@ public class Iris {
         private static volatile long lastActivityTime;
         private static final AtomicInteger inFlight = new AtomicInteger(0);
         private static boolean idleCheckScheduled;
+        private static volatile boolean keepCache;
 
         private ShaderTransformExecutor() {}
 
@@ -215,6 +219,11 @@ public class Iris {
             }
         }
 
+        /** Lets the idle shutdown clear the transform cache again once a pipeline has had its chance to use it. */
+        public static void releasePrewarmedCache() {
+            keepCache = false;
+        }
+
         /**
          * Ensures the executor exists and begins spinning up worker threads.
          * Intended for UI entrypoints (eg. shader settings screen open).
@@ -234,8 +243,8 @@ public class Iris {
             final String fragmentShader = "#version 120\nvoid main() { gl_FragColor = vec4(1.0); }";
             try {
                 submitTracked(() -> {
-                    TransformPatcher.patchComposite(vertexShader, null, fragmentShader);
-                    TransformPatcher.patchAttributes(vertexShader, null, fragmentShader, new InputAvailability(true, true));
+                    TransformLabel.with("warmup", () -> TransformPatcher.patchComposite(vertexShader, null, fragmentShader));
+                    TransformLabel.with("warmup", () -> TransformPatcher.patchAttributes(vertexShader, null, fragmentShader, new InputAvailability(true, true)));
                 }).get();
             } catch (Exception e) {
                 logger.warn("Warmup failed", e);
@@ -305,7 +314,10 @@ public class Iris {
                     idleCheckScheduled = false;
 
                     // Clear transformation caches - no longer needed after loading
-                    TransformPatcher.clearCache();
+                    // Unless it was prewarmed and the player is still on the menu
+                    if (!keepCache) {
+                        TransformPatcher.clearCache();
+                    }
                 } else {
                     // Still active (or in-flight), schedule another check.
                     final long remainingSeconds = Math.max(1, IDLE_TIMEOUT_SECONDS - idleSeconds + 1);
@@ -321,6 +333,8 @@ public class Iris {
     private static KeyBinding wireframeKeybind;
 
     public static Iris INSTANCE = new Iris();
+
+    private static int packParseCount;
 
     private Iris() {
         // Guard against null blackboard in test environments
@@ -445,6 +459,38 @@ public class Iris {
         }
         loadShaderPackWhenPossible = true;
         logger.info("Deferring shaderpack load until world rendering begins");
+        prewarmShaderTransforms();
+    }
+
+    /**
+     * Demonica: parses the selected pack on the title screen and transforms its GLSL in the background, so the first
+     * world load finds the transform cache warm. The deferred load still happens as before.
+     */
+    private static void prewarmShaderTransforms() {
+        try {
+            if (!renderSystemInitialized || irisConfig == null || !irisConfig.areShadersEnabled()
+                    || irisConfig.getShaderPackName().isEmpty()) {
+                return;
+            }
+            final long start = System.nanoTime();
+            loadShaderpack();
+            if (currentPack == null) {
+                return;
+            }
+            ShaderTransformExecutor.keepCache = true;
+            final List<CompletableFuture<?>> transforms = DeferredWorldRenderingPipeline.prewarmTransforms(
+                currentPack.getProgramSet(DimensionId.OVERWORLD.getCanonicalId()));
+            logger.info("[Prewarm] Loaded '{}' and submitted {} GLSL transforms in {} ms", currentPackName,
+                transforms.size(), (System.nanoTime() - start) / 1_000_000L);
+            CompletableFuture.allOf(transforms.toArray(new CompletableFuture<?>[0])).whenComplete((done, error) -> {
+                if (error != null) {
+                    logger.warn("[Prewarm] A GLSL transform failed; the world load will report it", error);
+                }
+                logger.info("[Prewarm] GLSL transforms finished {} ms after start", (System.nanoTime() - start) / 1_000_000L);
+            });
+        } catch (Exception e) {
+            logger.warn("[Prewarm] Skipped, shaders will load with the world", e);
+        }
     }
 
     public static void toggleShaders(Minecraft minecraft, boolean enabled) throws IOException {
@@ -617,7 +663,7 @@ public class Iris {
         fallback = false;
         currentPackName = name;
 
-        logger.info("Using shaderpack: " + name);
+        logger.info("Using shaderpack: {} (parse #{})", name, ++packParseCount);
 
         return true;
     }
@@ -944,6 +990,7 @@ public class Iris {
             long startTime = System.nanoTime();
             WorldRenderingPipeline pipeline = new DeferredWorldRenderingPipeline(programs);
             long endTime = System.nanoTime();
+            ShaderLoadStats.log(shaderPackLoadId, currentPackName);
             logger.info("[Load #{}] Total shaderpack load time for '{}' in dimension '{}': {} ms", shaderPackLoadId, currentPackName, dimensionName, String.format("%.1f", (endTime - startTime) / 1_000_000.0));
             return pipeline;
         } catch (ShaderCompileException e) {

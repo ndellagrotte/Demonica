@@ -11,6 +11,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import lombok.Getter;
 import net.coderbot.iris.Iris;
+import net.coderbot.iris.LogOnce;
 import net.coderbot.iris.features.FeatureFlags;
 import net.coderbot.iris.gl.buffer.ShaderStorageInfo;
 import net.coderbot.iris.gl.image.ImageInformation;
@@ -122,8 +123,8 @@ public class ShaderPack {
 		this.dimensionMap = new HashMap<>();
 		this.foldersWithShaderFiles = new HashSet<>();
 
-		Iris.logger.info("Dimension shader cache size: {} (3 vanilla pinned + {} modded), configurable via -Diris.dimensionCacheSize",
-			MAX_DIMENSION_CACHE, Math.max(0, MAX_DIMENSION_CACHE - PINNED_DIMENSIONS.size()));
+		LogOnce.info("Dimension shader cache size: " + MAX_DIMENSION_CACHE + " (3 vanilla pinned + "
+			+ Math.max(0, MAX_DIMENSION_CACHE - PINNED_DIMENSIONS.size()) + " modded), configurable via -Diris.dimensionCacheSize");
 
 		// LRU cache to prevent memory leaks in modpacks with many dimensions (Mystcraft, Galacticraft, etc.)
 		// Vanilla dimensions (Overworld, Nether, End) are pinned and never evicted
@@ -216,7 +217,6 @@ public class ShaderPack {
 		environmentDefines.forEach(finalEnvironmentDefines::add);
 		for (FeatureFlags flag : FeatureFlags.values()) {
 			boolean usable = flag.isUsable();
-			Iris.logger.info("FeatureFlag {} usable: {}", flag.name(), usable);
 			if (usable) {
 				finalEnvironmentDefines.add(new StringPair("IRIS_FEATURE_" + flag.name(), ""));
 				if (flag == FeatureFlags.TESSELLATION_SHADERS) {
@@ -224,7 +224,10 @@ public class ShaderPack {
 				}
 			}
 		}
-		Iris.logger.info("Environment defines: {}", finalEnvironmentDefines.stream()
+		LogOnce.info("Feature flags: " + java.util.Arrays.stream(FeatureFlags.values())
+			.map(flag -> flag.name() + "=" + flag.isUsable())
+			.collect(java.util.stream.Collectors.joining(", ")));
+		LogOnce.info("Environment defines: " + finalEnvironmentDefines.stream()
 			.map(p -> p.getKey() + "=" + p.getValue())
 			.collect(java.util.stream.Collectors.joining(", ")));
 
@@ -282,7 +285,7 @@ public class ShaderPack {
 			this.profileInfo = "Profile: " + profileName + " (+" + userOptionsChanged + " option" + (userOptionsChanged == 1 ? "" : "s") + " changed by user)";
 		}
 
-		Iris.logger.info(this.profileInfo);
+		LogOnce.info(this.profileInfo);
 
 		// Prepare our include processor
 		IncludeProcessor includeProcessor = new IncludeProcessor(graph);

@@ -8,10 +8,12 @@ import net.coderbot.iris.gl.sampler.SamplerHolder;
 import net.coderbot.iris.gl.shader.GlShader;
 import net.coderbot.iris.gl.shader.ProgramCreator;
 import net.coderbot.iris.gl.shader.ShaderCompileException;
+import net.coderbot.iris.gl.shader.ShaderLoadStats;
 import net.coderbot.iris.gl.shader.ShaderType;
 import net.coderbot.iris.gl.state.ValueUpdateNotifier;
 import net.coderbot.iris.gl.texture.InternalTextureFormat;
 import net.coderbot.iris.gl.texture.TextureType;
+import net.coderbot.iris.gui.ShaderLoadingScreen;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.IntSupplier;
@@ -41,6 +43,8 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 	public static ProgramBuilder begin(String name, @Nullable String vertexSource, @Nullable String geometrySource,
 									   @Nullable String tessControlSource, @Nullable String tessEvalSource,
 									   @Nullable String fragmentSource, ImmutableSet<Integer> reservedTextureUnits) {
+		ShaderLoadingScreen.pump();
+		final long start = System.nanoTime();
 		GlShader vertex = buildShader(ShaderType.VERTEX, name + ".vsh", vertexSource);
 		GlShader geometry = geometrySource != null ? buildShader(ShaderType.GEOMETRY, name + ".gsh", geometrySource) : null;
 		GlShader tessControl = tessControlSource != null ? buildShader(ShaderType.TESSELATION_CONTROL, name + ".tcs", tessControlSource) : null;
@@ -59,6 +63,7 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 		for (GlShader shader : shaders) {
 			shader.destroy();
 		}
+		ShaderLoadStats.addProgram(System.nanoTime() - start);
 
 		return new ProgramBuilder(name, programId, reservedTextureUnits);
 	}
@@ -68,11 +73,14 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 			throw new IllegalStateException("This PC does not support compute shaders, but it's attempting to be used???");
 		}
 
+		ShaderLoadingScreen.pump();
+		final long start = System.nanoTime();
 		GlShader compute = buildShader(ShaderType.COMPUTE, name + ".csh", source);
 
 		int programId = ProgramCreator.create(name, compute);
 
 		compute.destroy();
+		ShaderLoadStats.addProgram(System.nanoTime() - start);
 
 		return new ProgramBuilder(name, programId, reservedTextureUnits);
 	}
